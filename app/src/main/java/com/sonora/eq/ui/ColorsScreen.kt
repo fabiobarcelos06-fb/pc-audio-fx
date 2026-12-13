@@ -186,11 +186,6 @@ private fun SetupSection(st: AppState) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(D.panelRadius)).background(C.card)
         .border(1.dp, C.line, RoundedCornerShape(D.panelRadius))) {
 
-        SetupRow("Acesso a notificações", if (st.listenerOn) "Ativo — detecta o app que está tocando" else "Necessário para detectar a fonte de áudio",
-            ok = st.listenerOn, action = "Abrir") {
-            ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-        HorizontalDivider(color = C.line2)
 
         Column(Modifier.fillMaxWidth().padding(D.gap), verticalArrangement = Arrangement.spacedBy(D.small)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -235,19 +230,5 @@ private fun SetupSection(st: AppState) {
             val opts = listOf(1, 2, 4, 8)
             Segmented(opts.map { "${it * 1024}" }, opts.indexOf(st.buffer).coerceAtLeast(0), { Store.setBuffer(opts[it]) }, height = 36.dp, fontSize = 11)
         }
-    }
-}
-
-@Composable
-private fun SetupRow(title: String, sub: String, ok: Boolean, action: String, onAction: () -> Unit) {
-    val accent = LocalTheme.current.accentC
-    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = D.gap), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(D.gap)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (ok) accent else C.dotOff))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(sub, color = C.muted, fontSize = 11.sp)
-        }
-        Chip(action, false, onAction)
     }
 }

@@ -99,6 +99,7 @@ object Engine {
     fun openSession(session: Int, pkg: String?) = h.post {
         if (session < 0) return@post
         sessions[session] = pkg ?: sessions[session]
+        sessions[session]?.let { p -> if (Store.now.nowPkg != p) Store.runtime { it.copy(nowPkg = p) } }
         applyOne(session)
         publishCount()
     }
@@ -221,6 +222,7 @@ object Engine {
         }
         h.post {
             found.forEach { (id, pkg) -> if (!sessions.containsKey(id)) { sessions[id] = pkg; legacySessions += id; applyOne(id) } }
+            found.maxByOrNull { it.key }?.value?.let { p -> if (Store.now.nowPkg != p) Store.runtime { it.copy(nowPkg = p) } }
             legacySessions.toList().forEach { id ->
                 if (!found.containsKey(id)) { legacySessions -= id; sessions.remove(id); chains.remove(id)?.release() }
             }
