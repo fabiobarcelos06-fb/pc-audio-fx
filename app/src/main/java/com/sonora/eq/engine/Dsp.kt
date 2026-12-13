@@ -17,16 +17,17 @@ import kotlin.math.roundToInt
  * (127 bandas de 20 Hz a 19.871 Hz; 32 bandas no modo de baixa latência).
  */
 object Dsp {
-    val EQ_FREQS = floatArrayOf(31.25f, 62.5f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
-    val EQ_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
+    /** As 9 bandas do equalizador gráfico do Wavelet, faixa de ±7,5 dB. */
+    val EQ_FREQS = floatArrayOf(62.5f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
+    val EQ_LABELS = listOf("62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
+    const val EQ_BANDS = 9
+    const val EQ_MAX = 7.5f
 
-    private fun logGrid(n: Int): FloatArray {
-        val a = ln(20.0); val b = ln(19871.0)
-        return FloatArray(n) { exp(a + (b - a) * it / (n - 1)).roundToInt().toFloat() }
-    }
+    /** Grade de 127 bandas do pré-EQ (a mesma do Wavelet, 20 Hz – 19.871 Hz). */
+    val GRID_HI: FloatArray = floatArrayOf(
+        20f, 21f, 22f, 23f, 24f, 26f, 27f, 29f, 30f, 32f, 34f, 36f, 38f, 40f, 43f, 45f, 48f, 50f, 53f, 56f, 59f, 63f, 66f, 70f, 74f, 78f, 83f, 87f, 92f, 97f, 103f, 109f, 115f, 121f, 128f, 136f, 143f, 151f, 160f, 169f, 178f, 188f, 199f, 210f, 222f, 235f, 248f, 262f, 277f, 292f, 309f, 326f, 345f, 364f, 385f, 406f, 429f, 453f, 479f, 506f, 534f, 565f, 596f, 630f, 665f, 703f, 743f, 784f, 829f, 875f, 924f, 977f, 1032f, 1090f, 1151f, 1216f, 1284f, 1357f, 1433f, 1514f, 1599f, 1689f, 1784f, 1885f, 1991f, 2103f, 2221f, 2347f, 2479f, 2618f, 2766f, 2921f, 3086f, 3260f, 3443f, 3637f, 3842f, 4058f, 4287f, 4528f, 4783f, 5052f, 5337f, 5637f, 5955f, 6290f, 6644f, 7018f, 7414f, 7831f, 8272f, 8738f, 9230f, 9749f, 10298f, 10878f, 11490f, 12137f, 12821f, 13543f, 14305f, 15110f, 15961f, 16860f, 17809f, 18812f, 19871f,
+    )
 
-    val GRID_HI: FloatArray = logGrid(127)
-    val GRID_LO: FloatArray = logGrid(32)
 
     // ------------------------------------------------------------ interpolação
 
@@ -53,14 +54,58 @@ object Dsp {
             (-2 * t3 + 3 * t2) * ys[k + 1] + (t3 - t2) * h * m[k + 1]
     }
 
-    /** Curva do equalizador gráfico (sem pré-amp). Âncora em 0 dB a 32 kHz, como no Wavelet. */
+    /**
+     * Curva do equalizador gráfico exatamente como o Wavelet calcula: spline de Akima em frequência
+     * LINEAR (Hz) passando por 0 Hz = 0 dB, as 9 bandas e 24 kHz = 0 dB.
+     */
     fun eqCurve(g: List<Float>, grid: FloatArray): FloatArray {
-        val xs = DoubleArray(EQ_FREQS.size + 2)
-        val ys = DoubleArray(EQ_FREQS.size + 2)
-        xs[0] = ln(10.0); ys[0] = g[0].toDouble()
-        for (i in EQ_FREQS.indices) { xs[i + 1] = ln(EQ_FREQS[i].toDouble()); ys[i + 1] = g[i].toDouble() }
-        xs[xs.size - 1] = ln(32000.0); ys[ys.size - 1] = 0.0
-        return FloatArray(grid.size) { monotone(xs, ys, ln(grid[it].toDouble())).toFloat() }
+        val xs = DoubleArray(EQ_BANDS + 2)
+        val ys = DoubleArray(EQ_BANDS + 2)
+        xs[0] = 0.0; ys[0] = 0.0
+        for (i in 0 until EQ_BANDS) { xs[i + 1] = EQ_FREQS[i].toDouble(); ys[i + 1] = g.getOrElse(i) { 0f }.toDouble() }
+        xs[EQ_BANDS + 1] = 24000.0; ys[EQ_BANDS + 1] = 0.0
+        val spline = Akima(xs, ys)
+        return FloatArray(grid.size) { spline.value(grid[it].toDouble().coerceIn(0.0, 24000.0)).toFloat() }
+    }
+
+    /** Spline de Akima (mesmo algoritmo do Apache Commons Math usado pelo Wavelet). */
+    class Akima(private val x: DoubleArray, private val y: DoubleArray) {
+        private val c: Array<DoubleArray>
+
+        init {
+            val n = x.size
+            val diff = DoubleArray(n - 1) { (y[it + 1] - y[it]) / (x[it + 1] - x[it]) }
+            val w = DoubleArray(n - 1)
+            for (i in 1 until n - 1) w[i] = kotlin.math.abs(diff[i] - diff[i - 1])
+            val fd = DoubleArray(n)
+            for (i in 2 until n - 2) {
+                val wP = w[i + 1]; val wM = w[i - 1]
+                fd[i] = if (wP == 0.0 && wM == 0.0)
+                    ((x[i + 1] - x[i]) * diff[i - 1] + (x[i] - x[i - 1]) * diff[i]) / (x[i + 1] - x[i - 1])
+                else (wP * diff[i - 1] + wM * diff[i]) / (wP + wM)
+            }
+            fd[0] = three(0, 0, 1, 2); fd[1] = three(1, 0, 1, 2)
+            fd[n - 2] = three(n - 2, n - 3, n - 2, n - 1); fd[n - 1] = three(n - 1, n - 3, n - 2, n - 1)
+            c = Array(n - 1) { i ->
+                val h = x[i + 1] - x[i]; val yv = y[i]; val yp = y[i + 1]; val d = fd[i]; val dp = fd[i + 1]
+                doubleArrayOf(yv, d, (3 * (yp - yv) / h - 2 * d - dp) / h, (2 * (yv - yp) / h + d + dp) / (h * h))
+            }
+        }
+
+        private fun three(p: Int, a: Int, b: Int, cc: Int): Double {
+            val y0 = y[a]; val y1 = y[b]; val y2 = y[cc]
+            val t = x[p] - x[a]; val t1 = x[b] - x[a]; val t2 = x[cc] - x[a]
+            val aa = (y2 - y0 - (t2 / t1 * (y1 - y0))) / (t2 * t2 - t1 * t2)
+            val bb = (y1 - y0 - aa * t1 * t1) / t1
+            return 2 * aa * t + bb
+        }
+
+        fun value(v: Double): Double {
+            var i = 0
+            while (i < c.size - 1 && v >= x[i + 1]) i++
+            val d = v - x[i]; val k = c[i]
+            return k[0] + d * (k[1] + d * (k[2] + d * k[3]))
+        }
     }
 
     /** Curva AutoEq (pares Hz/dB) interpolada linearmente em log-frequência. */

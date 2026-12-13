@@ -115,7 +115,7 @@ fun EqScreen(st: AppState, goSetup: () -> Unit) {
             ChipRow(Presets.eq.keys.toList() + user, eq.preset,
                 onPick = { n ->
                     val builtIn = Presets.eq[n]
-                    if (builtIn != null) setEq { it.copy(g = builtIn, preset = n, bOn = List(10) { true }) }
+                    if (builtIn != null) setEq { it.copy(g = builtIn, preset = n, bOn = List(Dsp.EQ_BANDS) { true }) }
                     else Store.sectionJson("eq", n)?.let { o -> setEq { com.sonora.eq.model.eqFrom(o, it).copy(on = it.on, preset = n) } }
                 },
                 onLong = { n -> if (n in user) deleteName = n })
@@ -131,7 +131,7 @@ fun EqScreen(st: AppState, goSetup: () -> Unit) {
                         onToggle = { v -> setEq { it.copy(pre = it.pre.copy(on = v)) } },
                         onReset = { setEq { it.copy(pre = P(0f)) } }, modifier = Modifier.weight(1f))
                     Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
-                    for (i in 0 until 10) {
+                    for (i in 0 until Dsp.EQ_BANDS) {
                         EqColumn(Dsp.EQ_LABELS[i], eq.g[i], eq.bOn[i], track,
                             onChange = { v -> setEq { e -> e.copy(g = e.g.toMutableList().also { it[i] = v }, preset = "Personalizado") } },
                             onToggle = { v -> setEq { e -> e.copy(bOn = e.bOn.toMutableList().also { it[i] = v }) } },
@@ -166,8 +166,8 @@ private fun EqColumn(label: String, v: Float, on: Boolean, track: androidx.compo
                      onChange: (Float) -> Unit, onToggle: (Boolean) -> Unit, onReset: () -> Unit,
                      modifier: Modifier = Modifier, accentLabel: Boolean = false) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Fader(v, -15f, 15f, onChange, Dsp.signed(v), label, track, Modifier.fillMaxWidth(),
-            step = 0.5f, fromZero = true, enabled = on,
+        Fader(v, -Dsp.EQ_MAX, Dsp.EQ_MAX, onChange, Dsp.signed(v), label, track, Modifier.fillMaxWidth(),
+            step = 0.1f, fromZero = true, enabled = on,
             labelColor = if (accentLabel) LocalTheme.current.accentC else C.muted, labelBold = accentLabel)
         ParamControls(on, onToggle, onReset, if (label == "PRÉ") "pré-amplificação" else "banda $label", stacked = true)
     }
@@ -200,8 +200,8 @@ fun EqGraph(eq: Eq, modifier: Modifier = Modifier) {
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(C.well).border(1.dp, C.line2, RoundedCornerShape(12.dp))) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width; val h = size.height; val mid = h / 2
-            fun y(db: Float) = mid - db.coerceIn(-18f, 18f) * (h * 0.44f / 15f)
-            listOf(-12f, -6f, 6f, 12f).forEach { db -> drawLine(Color(0xFF1C2027), Offset(0f, y(db)), Offset(w, y(db)), 1f) }
+            fun y(db: Float) = mid - db.coerceIn(-10f, 10f) * (h * 0.44f / 9f)
+            listOf(-7.5f, -5f, -2.5f, 2.5f, 5f, 7.5f).forEach { db -> drawLine(Color(0xFF1C2027), Offset(0f, y(db)), Offset(w, y(db)), 1f) }
             drawLine(Color(0xFF2A2F37), Offset(0f, mid), Offset(w, mid), 1f)
             val line = Path(); val area = Path()
             curve.forEachIndexed { i, db ->

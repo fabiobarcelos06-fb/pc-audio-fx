@@ -98,8 +98,8 @@ fun ColorsScreen(st: AppState) {
                     drawPath(p, accent, style = Stroke(2.5.dp.toPx()))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(6f, -3f, 10f).forEach { v ->
-                        Fader(v, -15f, 15f, {}, "", "", 64.dp, Modifier.width(30.dp), fromZero = true)
+                    listOf(4f, -2f, 6f).forEach { v ->
+                        Fader(v, -7.5f, 7.5f, {}, "", "", 64.dp, Modifier.width(30.dp), fromZero = true)
                     }
                 }
             }

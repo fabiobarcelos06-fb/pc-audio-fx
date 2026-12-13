@@ -6,13 +6,13 @@ import org.json.JSONObject
 /** Um parâmetro com chave liga/desliga própria. Desligado = usa o valor neutro do parâmetro. */
 data class P(val v: Float, val on: Boolean = true)
 
-/** Equalizador gráfico de 10 bandas (31 Hz – 16 kHz) + pré-amplificação. */
+/** Equalizador gráfico do Wavelet: 9 bandas (62,5 Hz – 16 kHz), ±7,5 dB, + pré-amplificação. */
 data class Eq(
     val on: Boolean = true,
     val pre: P = P(0f),
-    val g: List<Float> = List(10) { 0f },
+    val g: List<Float> = List(9) { 0f },
     val preset: String = "Flat",
-    val bOn: List<Boolean> = List(10) { true },   // chave liga/desliga de cada banda
+    val bOn: List<Boolean> = List(9) { true },   // chave liga/desliga de cada banda
 ) {
     /** Ganhos efetivos: banda desligada = 0 dB. */
     fun gains(): List<Float> = g.mapIndexed { i, v -> if (bOn.getOrElse(i) { true }) v else 0f }
@@ -88,9 +88,13 @@ fun Eq.toJson(): JSONObject = JSONObject().put("on", on).put("pre", pre.j())
 fun eqFrom(o: JSONObject?, d: Eq = Eq()): Eq {
     if (o == null) return d
     val arr = o.optJSONArray("g")
-    val g = if (arr != null && arr.length() == 10) List(10) { arr.getDouble(it).toFloat() } else d.g
+    // versões antigas tinham 10 bandas (com 31 Hz): descarta a primeira e limita a ±7,5 dB
+    val g = if (arr == null || arr.length() < 9) d.g else {
+        val off = arr.length() - 9
+        List(9) { arr.getDouble(it + off).toFloat().coerceIn(-7.5f, 7.5f) }
+    }
     val ba = o.optJSONArray("bOn")
-    val bOn = if (ba != null && ba.length() == 10) List(10) { ba.getBoolean(it) } else d.bOn
+    val bOn = if (ba == null || ba.length() < 9) d.bOn else { val off = ba.length() - 9; List(9) { ba.getBoolean(it + off) } }
     return Eq(o.optBoolean("on", d.on), o.p("pre", d.pre), g, o.optString("preset", d.preset), bOn)
 }
 
@@ -144,25 +148,25 @@ fun settingsFrom(o: JSONObject?): AudioSettings = if (o == null) AudioSettings()
 // ---------------------------------------------------------------- Presets prontos
 
 object Presets {
-    /** 31 Hz + as 9 bandas do Wavelet (62,5 Hz – 16 kHz). Os 12 primeiros são os presets do Wavelet. */
+    /** 9 bandas do Wavelet (62,5 Hz – 16 kHz). Inclui os 12 presets do próprio Wavelet. */
     val eq: LinkedHashMap<String, List<Float>> = linkedMapOf(
-        "Flat" to listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
-        "Rock" to listOf(5f, 4f, 3f, 1f, -1f, -1f, 1f, 3f, 4f, 5f),
-        "Pop" to listOf(-1f, 1f, 3f, 4f, 3f, 1f, -1f, -1f, 0f, 1f),
-        "Jazz" to listOf(3f, 2f, 1f, 2f, -1f, -1f, 0f, 1f, 2f, 3f),
-        "Clássica" to listOf(4f, 3f, 2f, 1f, -1f, -1f, 0f, 2f, 3f, 4f),
-        "Eletrônica" to listOf(5f, 4f, 1f, 0f, -2f, 2f, 1f, 1f, 4f, 5f),
-        "Escuro" to listOf(4f, 4f, 3f, 2f, 1f, 0f, -1f, -2f, -3f, -4f),
-        "Brilhante" to listOf(-4f, -4f, -3f, -2f, -1f, 0f, 1f, 2f, 3f, 4f),
-        "Graves+" to listOf(5.5f, 5.5f, 4.5f, 1.5f, 0.2f, 0f, 0f, 0f, 0f, 0f),
-        "Graves−" to listOf(-5.5f, -5.5f, -4.5f, -1.5f, -0.2f, 0f, 0f, 0f, 0f, 0f),
-        "Agudos+" to listOf(0f, 0f, 0f, 0f, 0f, 0f, 0.2f, 1.5f, 5.3f, 3.8f),
-        "Agudos−" to listOf(0f, 0f, 0f, 0f, 0f, 0f, -0.2f, -1.5f, -5.3f, -3.8f),
-        "Vocal" to listOf(-1f, -1f, -1.1f, -0.6f, 0.7f, 3.1f, 4.6f, 3.3f, 0.6f, 0f),
-        "Formato M" to listOf(-3f, -3f, 0f, 2.8f, 0.5f, -2f, 0.5f, 2.8f, 0f, -3f),
-        "Formato U" to listOf(4f, 4f, 0f, -2f, -2.6f, -2.7f, -2.6f, -2f, 0f, 4f),
-        "Formato V" to listOf(4f, 4f, 2.9f, 0.2f, -2.3f, -4f, -2.3f, 0.2f, 2.9f, 4f),
-        "Formato W" to listOf(3f, 3f, 0f, -2.8f, -0.5f, 2f, -0.5f, -2.8f, 0f, 3f),
+        "Flat" to listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
+        "Rock" to listOf(4f, 3f, 1f, -1f, -1f, 1f, 3f, 4f, 5f),
+        "Pop" to listOf(1f, 3f, 4f, 3f, 1f, -1f, -1f, 0f, 1f),
+        "Jazz" to listOf(2f, 1f, 2f, -1f, -1f, 0f, 1f, 2f, 3f),
+        "Clássica" to listOf(3f, 2f, 1f, -1f, -1f, 0f, 2f, 3f, 4f),
+        "Eletrônica" to listOf(4f, 1f, 0f, -2f, 2f, 1f, 1f, 4f, 5f),
+        "Escuro" to listOf(4f, 3f, 2f, 1f, 0f, -1f, -2f, -3f, -4f),
+        "Brilhante" to listOf(-4f, -3f, -2f, -1f, 0f, 1f, 2f, 3f, 4f),
+        "Graves+" to listOf(5.5f, 4.5f, 1.5f, 0.2f, 0f, 0f, 0f, 0f, 0f),
+        "Graves−" to listOf(-5.5f, -4.5f, -1.5f, -0.2f, 0f, 0f, 0f, 0f, 0f),
+        "Agudos+" to listOf(0f, 0f, 0f, 0f, 0f, 0.2f, 1.5f, 5.3f, 3.8f),
+        "Agudos−" to listOf(0f, 0f, 0f, 0f, 0f, -0.2f, -1.5f, -5.3f, -3.8f),
+        "Vocal" to listOf(-1f, -1.1f, -0.6f, 0.7f, 3.1f, 4.6f, 3.3f, 0.6f, 0f),
+        "Formato M" to listOf(-3f, 0f, 2.8f, 0.5f, -2f, 0.5f, 2.8f, 0f, -3f),
+        "Formato U" to listOf(4f, 0f, -2f, -2.6f, -2.7f, -2.6f, -2f, 0f, 4f),
+        "Formato V" to listOf(4f, 2.9f, 0.2f, -2.3f, -4f, -2.3f, 0.2f, 2.9f, 4f),
+        "Formato W" to listOf(3f, 0f, -2.8f, -0.5f, 2f, -0.5f, -2.8f, 0f, 3f),
     )
 
     /** thr dB, ratio, ataque ms, release ms, ganho dB */
