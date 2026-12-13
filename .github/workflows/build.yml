@@ -13,29 +13,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Descompactar projeto
-        run: |
-          ZIP=$(ls *.zip | head -n 1)
-          unzip -q -o "$ZIP" -d projeto
-          DIR=$(dirname "$(find projeto -name settings.gradle.kts | head -n 1)")
-          echo "DIR=$DIR" >> $GITHUB_ENV
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v3
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.7"
 
-      - name: Compilar APK
-        working-directory: ${{ env.DIR }}
-        run: gradle :app:assembleDebug --stacktrace
+      - name: Compilar
+        run: gradle --no-daemon :app:assembleRelease
 
-      - name: Publicar APK
-        uses: softprops/action-gh-release@v2
+      - name: Renomear APK
+        run: cp app/build/outputs/apk/release/app-release.apk Sonora-${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: build-${{ github.run_number }}
-          name: PC Audio FX build ${{ github.run_number }}
-          files: ${{ env.DIR }}/app/build/outputs/apk/debug/*.apk
+          name: Sonora-${{ github.run_number }}
+          path: Sonora-${{ github.run_number }}.apk
+
+      - name: Publicar em Releases (baixar pelo celular)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v1.0.${{ github.run_number }}" "Sonora-${{ github.run_number }}.apk" \
+            --title "Sonora 1.0.${{ github.run_number }}" \
+            --notes "APK gerado automaticamente a partir do commit ${{ github.sha }}."
