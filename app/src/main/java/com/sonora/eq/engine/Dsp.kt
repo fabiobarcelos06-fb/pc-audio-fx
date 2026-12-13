@@ -106,7 +106,7 @@ object Dsp {
         val deficit = (thresholdDb - volumeDb).coerceIn(0f, 60f).toDouble()
         if (deficit <= 0.0) return FloatArray(grid.size)
         val ref = 80.0; val cur = max(20.0, ref - deficit)
-        val k1 = ISO_F.indexOf(1000.0)
+        val k1 = ISO_F.indexOfFirst { it == 1000.0 }
         val diff = DoubleArray(ISO_F.size) { (spl(it, cur) - spl(k1, cur)) - (spl(it, ref) - spl(k1, ref)) }
         val xs = DoubleArray(ISO_F.size) { ln(ISO_F[it]) }
         return FloatArray(grid.size) { monotone(xs, diff, ln(grid[it].toDouble())).toFloat().coerceIn(-6f, 24f) }
